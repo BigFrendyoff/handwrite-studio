@@ -1,0 +1,49 @@
+name: Bug report
+description: Report a crash, rendering issue, or export problem in Handwrite Studio
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: Describe the issue clearly and concisely.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Minimal steps to reproduce the problem.
+      placeholder: |
+        1. Load font ...
+        2. Import document (.txt / .md / .docx / .pdf)
+        3. Export to ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Platform
+      options:
+        - Windows (x64)
+        - Android
+        - Both
+    validations:
+      required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      placeholder: "e.g. 1.0.0"
+    validations:
+      required: true
+
+  - type: input
+    id: format
+    attributes:
+      label: Affected format / font (if applicable)
+      placeholder: "e.g. .sdocx / .hinote / .pdf, font format .otf/.ttf"

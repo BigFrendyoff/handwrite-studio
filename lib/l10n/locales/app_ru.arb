@@ -1,0 +1,564 @@
+{
+  "@@locale": "ru",
+
+  "defaultDocumentTitle": "Конспект",
+  "cancel": "Отмена",
+  "save": "Сохранить",
+  "apply": "Применить",
+  "add": "Добавить",
+  "delete": "Удалить",
+  "reset": "Сбросить",
+  "next": "Далее",
+  "back": "Назад",
+  "done": "Готово",
+  "select": "Выбрать",
+  "unitPt": "пт",
+  "unitPagesShort": "стр.",
+  "unitBytes": "{value} Б",
+  "@unitBytes": {
+    "placeholders": {
+      "value": { "type": "int" }
+    }
+  },
+  "unitKilobytes": "{value} КБ",
+  "@unitKilobytes": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "unitMegabytes": "{value} МБ",
+  "@unitMegabytes": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "startupPreparingWorkspace": "Подготовка рабочего пространства...",
+
+  "tabDocument": "Документ",
+  "tabFontAndPaper": "Шрифт и лист",
+  "tabHandwriting": "Почерк",
+  "tabExport": "Экспорт",
+  "noFontShort": "Без шрифта",
+  "tooltipOpenDocument": "Открыть документ",
+  "tooltipShuffleSeed": "Перемешать почерк (Seed)",
+  "tooltipSwitchToLightTheme": "Переключить на светлую тему",
+  "tooltipSwitchToDarkTheme": "Переключить на тёмную тему",
+  "tooltipSwitchLanguage": "Язык интерфейса",
+  "languageSystem": "Системный",
+  "languageRussian": "Русский",
+  "languageEnglish": "English",
+  "tooltipHideOnboarding": "Скрыть подсказки обучения",
+  "tooltipShowOnboarding": "Показать обучение по возможностям",
+  "dropOverlayTitle": "Отпустите файл для импорта",
+  "dropOverlaySubtitle": "Документ (TXT / MD / DOCX / PDF), шрифт (OTF / TTF) или подложка (JPG / PNG)",
+  "snackDocumentLoaded": "Загружен документ: {fileName}",
+  "@snackDocumentLoaded": {
+    "placeholders": {
+      "fileName": { "type": "String" }
+    }
+  },
+  "snackFontLoaded": "Загружен шрифт: {fileName}",
+  "@snackFontLoaded": {
+    "placeholders": {
+      "fileName": { "type": "String" }
+    }
+  },
+  "snackUnsupportedFile": "Неподдерживаемый файл: {fileName}",
+  "@snackUnsupportedFile": {
+    "placeholders": {
+      "fileName": { "type": "String" }
+    }
+  },
+  "dialogOpenDocumentTitle": "Открыть документ (TXT, MD, DOCX, PDF)",
+  "dialogPickFontTitle": "Выберите шрифт (.otf или .ttf)",
+  "dialogPickCustomPaperTitle": "Выберите свою подложку (JPG, PNG или PDF)",
+  "dialogPickExportDirTitle": "Выберите папку для экспорта",
+  "dialogSaveFileTitle": "Сохранить {fileName}",
+  "@dialogSaveFileTitle": {
+    "placeholders": {
+      "fileName": { "type": "String" }
+    }
+  },
+
+  "docImportCardTitle": "Импорт документа",
+  "docClearTooltip": "Очистить документ",
+  "docImportHintDesktop": "Выберите файл (.txt, .md, .docx, текстовый .pdf) или перетащите его в окно приложения.",
+  "docImportHintMobile": "Выберите файл (.txt, .md, .docx или текстовый .pdf) с устройства.",
+  "docOpenFileButton": "Открыть файл",
+  "docLoadSampleButton": "Пример текста",
+  "docSkipItalicTitle": "Пропускать пометы источников (*...*)",
+  "docSkipItalicSubtitle": "Строки курсивом в Markdown не попадают в конспект",
+  "docTextSectionTitle": "Текст конспекта",
+  "docTitleFieldLabel": "Заголовок документа",
+  "docTitleFieldHint": "Например: Болезни органов пищеварения",
+  "docBodyFieldLabel": "Содержимое (поддерживается Markdown: #, ##, ###, - , 1. )",
+  "docBodyFieldHint": "Откройте файл или вставьте текст конспекта прямо сюда...\n\n# Заголовок раздела\nОбычный абзац текста.\n- Пункт списка",
+  "docBlockStats": "Блоков в документе: {total} ({headings} заголовков, {listItems} пунктов списка)",
+  "@docBlockStats": {
+    "placeholders": {
+      "total": { "type": "int" },
+      "headings": { "type": "int" },
+      "listItems": { "type": "int" }
+    }
+  },
+  "docScannedPdfBannerTitle": "Сканированный PDF без текстового слоя",
+  "docImportErrorBannerTitle": "Ошибка импорта документа",
+  "docMetaPdfPages": "{count} стр. PDF",
+  "@docMetaPdfPages": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "docMetaSkippedNotes": "Пропущено помет: {count}",
+  "@docMetaSkippedNotes": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+
+  "paperPresetGrid": "Клетка",
+  "paperPresetRuled": "Линейка (Huawei)",
+  "paperPresetPlain": "Чистый белый лист",
+
+  "fontSectionTitle": "Шрифт (OTF / TTF)",
+  "fontEmptyListHint": "Нажмите «Добавить», чтобы загрузить свой шрифт .otf или .ttf.",
+  "fontDeleteTooltip": "Удалить шрифт",
+  "fontBadgeCyrillic": "Кириллица",
+  "fontBadgeYo": "Ё / ё",
+  "fontBadgeDigits": "Цифры",
+  "fontBadgeLiga": "liga",
+  "fontBadgeCalt": "calt",
+  "fontBadgeSalt": "salt",
+  "fontReportRecommendedSizes": "Рекоменд. кегль: клетка {gridSize} пт • линейка {ruledSize} пт",
+  "@fontReportRecommendedSizes": {
+    "placeholders": {
+      "gridSize": { "type": "String" },
+      "ruledSize": { "type": "String" }
+    }
+  },
+  "fontReportLowercaseO": " • строчная «о» {percent}% em",
+  "@fontReportLowercaseO": {
+    "placeholders": {
+      "percent": { "type": "String" }
+    }
+  },
+  "fontReportMissingChars": "Нет в шрифте ({count}): {chars}",
+  "@fontReportMissingChars": {
+    "placeholders": {
+      "count": { "type": "int" },
+      "chars": { "type": "String" }
+    }
+  },
+  "fontReportReplacementsTitle": "Автозамены символов ({count})",
+  "@fontReportReplacementsTitle": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "fontReportReplacementPair": "«{source}» → «{replacement}»",
+  "@fontReportReplacementPair": {
+    "placeholders": {
+      "source": { "type": "String" },
+      "replacement": { "type": "String" }
+    }
+  },
+
+  "paperSectionTitle": "Бумага и подложка",
+  "paperImportCustomButton": "+ Своя сетка",
+  "paperMetricsLine1": "Лист: {width} × {height} пт  •  Шаг: {pitch} пт",
+  "@paperMetricsLine1": {
+    "placeholders": {
+      "width": { "type": "String" },
+      "height": { "type": "String" },
+      "pitch": { "type": "String" }
+    }
+  },
+  "paperMetricsLine2": "1-я строка: {baseline} пт  •  Левое поле: {left} пт  •  Строк: {rows}",
+  "@paperMetricsLine2": {
+    "placeholders": {
+      "baseline": { "type": "String" },
+      "left": { "type": "String" },
+      "rows": { "type": "int" }
+    }
+  },
+  "paperCalibrateButton": "Калибровать сетку",
+
+  "inkSectionTitle": "Чернила, кегль и оформление",
+  "inkColorLabel": "Цвет чернил",
+  "inkPresetBlue": "Синяя ручка",
+  "inkPresetBlack": "Чёрная",
+  "inkPresetDarkBlue": "Тёмно-синяя",
+  "inkPresetGraphite": "Графит",
+  "inkPresetTeal": "Бирюзовая",
+  "inkPresetPurple": "Фиолетовая",
+  "inkPresetTooltip": "{label} ({hex})",
+  "@inkPresetTooltip": {
+    "placeholders": {
+      "label": { "type": "String" },
+      "hex": { "type": "String" }
+    }
+  },
+  "inkCustomColorButton": "Свой цвет",
+  "bodySizeLabel": "Кегль основного текста: {size} пт",
+  "@bodySizeLabel": {
+    "placeholders": {
+      "size": { "type": "String" }
+    }
+  },
+  "valueInPt": "{value} пт",
+  "@valueInPt": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "valuePlusMinusPt": "±{value} пт",
+  "@valuePlusMinusPt": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "valueDegrees": "{value}°",
+  "@valueDegrees": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "valuePlusMinusDegrees": "±{value}°",
+  "@valuePlusMinusDegrees": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "valuePercent": "{value}%",
+  "@valuePercent": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "valuePlusMinusPercent": "±{value}%",
+  "@valuePlusMinusPercent": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "autoBodySizePlaceholder": "Автоподбор по клетке/линейке",
+  "autoBodySizeForPaper": "Автоподбор ({paperKind}: {size} пт)",
+  "@autoBodySizeForPaper": {
+    "placeholders": {
+      "paperKind": { "type": "String" },
+      "size": { "type": "String" }
+    }
+  },
+  "paperKindRuled": "линейка",
+  "paperKindGrid": "клетка",
+  "notebookHighlightsTitle": "Выделять заголовки маркером",
+  "notebookHighlightsSubtitle": "Режим тетради (--notebook), цветные линии",
+  "huaweiSpacingTitle": "Интервалы профиля Huawei",
+  "huaweiSpacingSubtitle": "Увеличенные отбивки заголовков и списков для линейки",
+  "replaceDashesTitle": "Заменять тире на дефис",
+  "replaceDashesSubtitle": "Для шрифтов без отдельных глифов – и —",
+
+  "inkPickerDialogTitle": "Выбор цвета чернил",
+  "inkPickerPreviewLabel": "{hex}  •  RGB({r}, {g}, {b})",
+  "@inkPickerPreviewLabel": {
+    "placeholders": {
+      "hex": { "type": "String" },
+      "r": { "type": "int" },
+      "g": { "type": "int" },
+      "b": { "type": "int" }
+    }
+  },
+  "inkPickerHue": "Оттенок ({degrees}°)",
+  "@inkPickerHue": {
+    "placeholders": {
+      "degrees": { "type": "int" }
+    }
+  },
+  "inkPickerSaturation": "Насыщенность ({percent}%)",
+  "@inkPickerSaturation": {
+    "placeholders": {
+      "percent": { "type": "int" }
+    }
+  },
+  "inkPickerValue": "Яркость ({percent}%)",
+  "@inkPickerValue": {
+    "placeholders": {
+      "percent": { "type": "int" }
+    }
+  },
+  "inkPickerHexLabel": "HEX-код",
+  "inkPickerHexLengthError": "Введите 6 HEX-символов, например #1447FF",
+  "inkPickerHexInvalidError": "Недопустимые HEX-символы",
+
+  "calibratorDialogTitle": "Калибровка пользовательской сетки",
+  "calibratorHint": "Тяните красную (1-я строка), оранжевую (шаг) или синюю (левое поле) линии прямо по листу.",
+  "calibratorNameLabel": "Название подложки",
+  "calibratorBaselineLabel": "1-я базовая строка (baseline)",
+  "calibratorPitchLabel": "Шаг между строками (pitch)",
+  "calibratorLeftLabel": "Левое поле (left)",
+  "calibratorTopLabel": "Верхний отступ (top)",
+  "calibratorAutoRowsTitle": "Авторасчёт числа строк",
+  "calibratorRowsPerPageLabel": "Строк на странице",
+
+  "humanizePresetsTitle": "Пресеты живости",
+  "humanizeSeedLabel": "Seed: {seed}",
+  "@humanizeSeedLabel": {
+    "placeholders": {
+      "seed": { "type": "int" }
+    }
+  },
+  "humanizePresetNeat": "Аккуратный",
+  "humanizePresetNatural": "Естественный",
+  "humanizePresetQuickNotes": "Быстрый конспект",
+  "humanizePresetZero": "Ровный",
+  "humanizeShuffleSeedButton": "Перемешать (Seed)",
+  "humanizeMarginsSectionTitle": "Отступы и поля",
+  "humanizeIndentRateLabel": "Доля строк со сдвигом",
+  "humanizeIndentRangeLabel": "Диапазон отступа (мин – макс)",
+  "humanizeIndentRangeValue": "{min} – {max} пт",
+  "@humanizeIndentRangeValue": {
+    "placeholders": {
+      "min": { "type": "String" },
+      "max": { "type": "String" }
+    }
+  },
+  "humanizeLeftDriftLabel": "Дрейф левого поля вниз по листу",
+  "humanizeRightMarginManualTitle": "Ручное правое поле",
+  "humanizeRightMarginAutoSubtitle": "Авто: ширина знака переноса + 2 пт",
+  "humanizeRightMarginManualSubtitle": "Задано вручную: {value} пт",
+  "@humanizeRightMarginManualSubtitle": {
+    "placeholders": {
+      "value": { "type": "String" }
+    }
+  },
+  "humanizeRightMarginLabel": "Правое поле",
+  "humanizeMarginMarkLabel": "Знак правого поля:",
+  "humanizeMarginMarkHyphen": "Дефис -",
+  "humanizeMarginMarkEnDash": "Тире –",
+  "humanizeMarginMarkEmDash": "Длинное —",
+  "humanizeRightRaggednessLabel": "Рваность правого края",
+  "humanizeHyphenationTitle": "Русские переносы слов",
+  "humanizeHyphenationSubtitle": "От 2 букв в слоге, гласные в обеих частях",
+  "humanizeLinesSectionTitle": "Строки и базовая линия",
+  "humanizeLineSpacingJitterLabel": "Разброс межстрочного расстояния",
+  "humanizeBaselineWaveAmpLabel": "Волна базовой линии (амплитуда)",
+  "humanizeBaselineWavePeriodLabel": "Период волны базовой линии",
+  "humanizeCharVerticalJitterLabel": "Вертикальное дрожание букв",
+  "humanizeLettersSectionTitle": "Буквы и перо",
+  "humanizeBaseSlantLabel": "Базовый наклон букв",
+  "humanizeSlantJitterLabel": "Случайный разброс наклона",
+  "humanizeCharRotationLabel": "Микроповорот букв",
+  "humanizeCharScaleLabel": "Вариация размера букв",
+  "humanizeWordSpacingLabel": "Разброс межсловных пробелов",
+  "humanizeLetterSpacingLabel": "Разброс трекинга (без разрыва calt)",
+  "humanizeSaltTitle": "Чередовать OpenType salt-формы",
+  "humanizeSaltSubtitle": "Альтернативные начертания букв (если есть в шрифте)",
+  "humanizeStrokePressureLabel": "Вариация нажима / толщины штриха",
+  "humanizeInkOpacityLabel": "Вариация насыщенности чернил",
+
+  "exportFormatsTitle": "Форматы экспорта",
+  "exportPdfTitle": "PDF (векторный с извлекаемым текстом)",
+  "exportPdfSubtitle": "С подложкой, глифами шрифта и ToUnicode",
+  "exportSdocxTitle": "Samsung Notes (.sdocx)",
+  "exportSdocxSubtitle": "Редактируемые штрихи пера + подложка",
+  "exportSdocxPartsTitle": "Разбивать на части (parts + ZIP)",
+  "exportSdocxPagesPerPart": "Страниц в части: {count}",
+  "@exportSdocxPagesPerPart": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "exportSdocxMaxPartSize": "Макс. размер части: {sizeKb} КБ",
+  "@exportSdocxMaxPartSize": {
+    "placeholders": {
+      "sizeKb": { "type": "int" }
+    }
+  },
+  "exportSamsungPenProfileTitle": "Профиль пера Samsung Notes",
+  "exportPenProfileWindows": "Windows",
+  "exportPenProfileAndroid": "Android",
+  "exportHinoteTitle": "Huawei Notes (.hinote)",
+  "exportHinoteSubtitle": "Редактируемые штрихи PENCILENGINE + PDF-подложка",
+  "exportTraceModeTitle": "Режим трассировки штрихов",
+  "exportTraceModeFast": "Быстрый",
+  "exportTraceModeHighAccuracy": "Макс. точность",
+  "exportTraceModeFastDescription": "Кэш штрихов по глифам с аффинными искажениями. Экспорт в разы быстрее, высокая точность контуров.",
+  "exportTraceModeHighAccuracyDescription": "Рендер 576 dpi + скелетизация Zhang–Suen + субпиксельная подгонка (F1 > 99%). Подходит для финальной выгрузки.",
+  "exportDestinationTitle": "Имя файла и сохранение",
+  "exportFileStemLabel": "Имя файла (без расширения)",
+  "exportDefaultDirLabel": "Папка по умолчанию (Документы)",
+  "exportPickDirButton": "Папка...",
+  "exportAndroidHint": "На Android файлы сохраняются во внутреннее хранилище, после чего их можно сохранить через системный диалог (SAF) или отправить в Samsung/Huawei Notes.",
+  "exportSelectFormatHint": "Выберите хотя бы один формат",
+  "exportStartButton": "Экспортировать ({formats})",
+  "@exportStartButton": {
+    "placeholders": {
+      "formats": { "type": "String" }
+    }
+  },
+  "exportPrerequisitesHint": "Для экспорта нужен загруженный документ, шрифт и подложка.",
+  "exportIncompleteFallback": "Экспорт не завершён.",
+  "exportPreparing": "Подготовка экспорта...",
+  "exportStageProgress": "{stage}: стр. {current} из {total}",
+  "@exportStageProgress": {
+    "placeholders": {
+      "stage": { "type": "String" },
+      "current": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "exportCancelButton": "Отменить",
+  "exportCompletedTitle": "Экспорт завершён ({pageCount} стр.)",
+  "@exportCompletedTitle": {
+    "placeholders": {
+      "pageCount": { "type": "int" }
+    }
+  },
+  "exportSaveAsTooltip": "Сохранить как...",
+  "exportShareTooltip": "Поделиться",
+  "exportOpenFolderButton": "Открыть папку",
+  "exportShareAllButton": "Поделиться всеми",
+  "exportStageLayout": "Вёрстка",
+  "exportStagePdf": "PDF",
+  "exportStageTrace": "Трассировка",
+  "exportStageSdocx": "Samsung Notes",
+  "exportStageSdocxParts": "Нарезка parts",
+  "exportStageHinote": "Huawei Notes",
+  "exportStageDone": "Готово",
+
+  "previewUpdating": "Обновление...",
+  "previewToolView": "Обзор",
+  "previewToolViewTooltip": "Листать и масштабировать лист",
+  "previewToolEditText": "Текст",
+  "previewToolEditTextTooltip": "Инструмент редактирования текста на листе",
+  "previewToolMoveText": "Двигать",
+  "previewToolMoveTextTooltip": "Инструмент перемещения текста по листу",
+  "previewEditHint": "Нажмите на любой абзац или заголовок на листе, чтобы изменить текст.",
+  "previewMoveBlockHint": "Потяните нужный блок текста пальцем или мышью по листу.",
+  "previewMoveAllHint": "Потяните лист, чтобы сместить весь текст целиком.",
+  "previewEditFullTextButton": "Весь текст",
+  "previewAddBlockButton": "Блок",
+  "previewMoveScopeBlock": "Блок",
+  "previewMoveScopeAll": "Весь текст",
+  "previewMoveCoords": "X {x}  Y {y} пт",
+  "@previewMoveCoords": {
+    "placeholders": {
+      "x": { "type": "String" },
+      "y": { "type": "String" }
+    }
+  },
+  "previewNoFontTitle": "Шрифт не выбран",
+  "previewNoFontSubtitle": "Загрузите пользовательский рукописный шрифт (.otf или .ttf), чтобы увидеть живое превью конспекта.",
+  "previewPickFontButton": "Выбрать шрифт (.otf / .ttf)",
+  "previewNoDocumentTitle": "Откройте текст для конспекта",
+  "previewNoDocumentSubtitle": "Поддерживаются файлы TXT, Markdown, DOCX и текстовые PDF. На Windows файл можно перетащить прямо в окно.",
+  "previewLoadSampleButton": "Загрузить пример текста",
+  "previewRenderingPage": "Отрисовка страницы...",
+  "previewPrevPageTooltip": "Предыдущая страница",
+  "previewNextPageTooltip": "Следующая страница",
+  "previewPageIndicator": "Стр. {current} из {total}",
+  "@previewPageIndicator": {
+    "placeholders": {
+      "current": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "previewNoPages": "Нет страниц",
+  "previewZoomOutTooltip": "Уменьшить",
+  "previewZoomInTooltip": "Увеличить",
+  "previewQualityFast": "Быстро",
+  "previewQualitySharp": "Чётко",
+  "previewQualityHd": "HD",
+
+  "blockEditorNewTitle": "Новый блок текста",
+  "blockEditorEditTitle": "Редактировать блок #{number}",
+  "@blockEditorEditTitle": {
+    "placeholders": {
+      "number": { "type": "int" }
+    }
+  },
+  "blockEditorDeleteTooltip": "Удалить блок",
+  "blockKindParagraph": "Абзац",
+  "blockKindH1": "Заголовок 1",
+  "blockKindH2": "Заголовок 2",
+  "blockKindH3": "Заголовок 3",
+  "blockKindList": "Список",
+  "blockEditorTextLabel": "Текст блока",
+  "blockEditorTextHint": "Введите текст абзаца, заголовка или пункта списка...",
+  "blockEditorInsertBelow": "Добавить блок ниже",
+  "fullTextEditorTitle": "Весь текст конспекта",
+  "fullTextEditorBodyLabel": "Текст (поддерживаются #, ##, ###, - , 1. )",
+
+  "onboardingCloseTooltip": "Выключить обучение",
+  "onboardingDisableButton": "Выключить",
+  "onboardingCounter": "{current} / {total}",
+  "@onboardingCounter": {
+    "placeholders": {
+      "current": { "type": "int" },
+      "total": { "type": "int" }
+    }
+  },
+  "onboardingStep1Title": "Импорт и правка текста",
+  "onboardingStep1Description": "Откройте файл TXT, MD, DOCX или текстовый PDF (на Windows его можно перетащить прямо в окно) либо нажмите «Пример текста». После загрузки конспект сразу появится в превью в HD-качестве.",
+  "onboardingStep2Title": "Шрифт и проверка символов",
+  "onboardingStep2Description": "Загрузите любой рукописный шрифт в формате OTF или TTF. Приложение проверит кириллицу, букву Ё/ё, OpenType-связки и подберёт оптимальный кегль.",
+  "onboardingStep3Title": "Бумага, своя сетка и чернила",
+  "onboardingStep3Description": "Выбирайте клетку, линейку или чистый лист либо добавьте свою подложку (JPG/PNG/PDF) и откалибруйте строки и поля прямо поверх листа. Здесь же настраиваются цвет чернил и маркеры заголовков.",
+  "onboardingStep4Title": "Живой почерк в реальном времени",
+  "onboardingStep4Description": "Переключайте пресеты живости, нажимайте «Перемешать (Seed)» и двигайте ползунки отступов, волны строк, наклона и нажима — лист обновляется мгновенно прямо во время настройки.",
+  "onboardingStep5Title": "Интерактивное HD-превью",
+  "onboardingStep5Description": "Масштабируйте и двигайте лист мышью или жестами, перелистывайте страницы на нижней панели и при желании переключайте качество рендера между «Быстро», «Чётко» и «HD».",
+  "onboardingStep6Title": "Экспорт в PDF, Samsung и Huawei Notes",
+  "onboardingStep6Description": "Выгружайте сразу векторный PDF с текстом, редактируемые заметки Samsung Notes (.sdocx + части parts) и Huawei Notes (.hinote) в быстром режиме или режиме максимальной точности.",
+
+  "errorScannedPdf": "PDF не содержит текстового слоя (похоже на скан из {pageCount} стр.). Распознайте текст (OCR) перед импортом.",
+  "@errorScannedPdf": {
+    "placeholders": {
+      "pageCount": { "type": "int" }
+    }
+  },
+  "errorUnsupportedDocumentFormat": "Формат «{format}» не поддерживается. Доступны: .txt, .md, .docx, .pdf.",
+  "@errorUnsupportedDocumentFormat": {
+    "placeholders": {
+      "format": { "type": "String" }
+    }
+  },
+  "errorDocumentFileNotFound": "Файл не найден: {filePath}",
+  "@errorDocumentFileNotFound": {
+    "placeholders": {
+      "filePath": { "type": "String" }
+    }
+  },
+  "errorDocxUnpackFailed": "Не удалось распаковать DOCX-архив.",
+  "errorDocxMissingDocumentXml": "В файле DOCX отсутствует word/document.xml.",
+  "errorDocxMissingBody": "В word/document.xml отсутствует элемент w:body.",
+  "errorDocxInvalidXml": "Не удалось разобрать XML-файл {entryPath} внутри DOCX.",
+  "@errorDocxInvalidXml": {
+    "placeholders": {
+      "entryPath": { "type": "String" }
+    }
+  },
+  "errorPdfOpenFailed": "Не удалось открыть PDF-документ.",
+  "errorPdfEmpty": "PDF-документ не содержит страниц.",
+  "errorUnsupportedFontFormat": "Неподдерживаемый формат шрифта «.{ext}». Выберите файл .otf или .ttf.",
+  "@errorUnsupportedFontFormat": {
+    "placeholders": {
+      "ext": { "type": "String" }
+    }
+  },
+  "errorEmptyFontFile": "Файл шрифта пустой.",
+  "errorUnsupportedPaperFormat": "Неподдерживаемый формат подложки «.{ext}». Доступны: JPG, PNG, PDF.",
+  "@errorUnsupportedPaperFormat": {
+    "placeholders": {
+      "ext": { "type": "String" }
+    }
+  },
+  "errorEmptyPaperFile": "Файл подложки пустой.",
+  "errorInvalidPaperImage": "Не удалось декодировать изображение подложки (JPG/PNG).",
+  "errorCannotDeleteBuiltInPaper": "Нельзя удалить встроенный шаблон бумаги.",
+  "errorExportPrerequisitesMissing": "Сначала выберите документ, шрифт и бумагу.",
+  "errorExportCancelled": "Экспорт отменён.",
+
+  "sampleDocumentTitle": "Физиология пищеварения",
+  "sampleDocumentMarkdown": "# Физиология пищеварения\n\n## 1. Общая характеристика процесса\n\nПищеварение — это совокупность механических, химических и физиологических процессов расщепления питательных веществ до мономеров, способных всасываться в кровь и лимфу.\n\n- Полостное пищеварение протекает в просвете желудочно-кишечного тракта под действием ферментов соков.\n- Пристеночное (мембранное) пищеварение происходит на поверхности микроворсинок энтероцитов тонкой кишки.\n- Всасывание обеспечивает транспорт воды, солей, аминокислот, моносахаридов и липидов во внутреннюю среду организма.\n\n## 2. Основные этапы в отделах ЖКТ\n\n### Ротовая полость и пищевод\n\nВ ротовой полости пища измельчается, смачивается слюной и формируется пищевой комок. Амилаза слюны начинает гидролиз крахмала до декстринов и мальтозы.\n\n### Желудок и двенадцатиперстная кишка\n\n1. Желудочный сок содержит соляную кислоту, пепсиноген, слизь и внутренний фактор Касла.\n2. Поджелудочная железа выделяет трипсиноген, химотрипсиноген, липазу и панкреатическую амилазу.\n3. Жёлчь эмульгирует жиры, активирует липазу и облегчает всасывание жирорастворимых витаминов."
+}
