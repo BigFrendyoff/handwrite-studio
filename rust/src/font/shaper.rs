@@ -1,7 +1,10 @@
 use std::collections::HashMap;
 
+use rayon::prelude::*;
 use rustybuzz::{Face as BuzzFace, Feature, UnicodeBuffer};
 use ttf_parser::{Face as TtfFace, GlyphId, Rect as TtfRect, Tag};
+
+use crate::parallel::compute_pool;
 
 const MAX_SHAPING_CACHE_WORDS: usize = 16_384;
 
@@ -329,6 +332,178 @@ impl FontShapingCache {
             .get(segment)
             .and_then(|arr| arr[slot].as_ref())
             .expect("CachedShapedSegment just inserted")
+    }
+
+    /// Pre-shape all missing unique words (and their `salt` variants when applicable) in parallel
+    /// across `compute_pool()`, populating both `measure_cache` and `shape_cache` so subsequent
+    /// wrapping and pagination hit the cache with bit-for-bit identical results.
+    pub fn prewarm_words_parallel(
+        &mut self,
+        font_bytes: &[u8],
+        words: &[String],
+        use_salt: bool,
+        font_has_salt: bool,
+    ) {
+        if words.is_empty() {
+            return;
+        }
+
+        let mut missing: Vec<(&str, Option<u32>)> = Vec::new();
+        for word in words {
+            if word.is_empty() || word == " " {
+                continue;
+            }
+            if use_salt && font_has_salt && has_cyrillic(word) {
+                for variant in 0..3_u32 {
+                    let slot = Self::salt_slot(Some(variant));
+                    let cached = self
+                        .shape_cache
+                        .get(word.as_str())
+                        .and_then(|arr| arr[slot].as_ref())
+                        .is_some();
+                    if !cached {
+                        missing.push((word.as_str(), Some(variant)));
+                    }
+                }
+            } else {
+                let slot = Self::salt_slot(None);
+                let cached = self
+                    .shape_cache
+                    .get(word.as_str())
+                    .and_then(|arr| arr[slot].as_ref())
+                    .is_some();
+                if !cached {
+                    missing.push((word.as_str(), None));
+                }
+            }
+        }
+
+        // Skip thread-pool dispatch overhead for tiny incremental edits.
+        if missing.len() < 32 {
+            return;
+        }
+
+        let font_has_calt = self.font_has_calt;
+        let shaped: Vec<(String, Option<u32>, CachedShapedSegment)> = compute_pool().install(|| {
+            missing
+                .par_iter()
+                .map_init(
+                    || {
+                        (
+                            BuzzFace::from_slice(font_bytes, 0),
+                            TtfFace::parse(font_bytes, 0).ok(),
+                        )
+                    },
+                    |(buzz_opt, ttf_opt), &(segment, salt_variant)| {
+                        let (Some(buzz_face), Some(ttf_face)) = (buzz_opt.as_ref(), ttf_opt.as_ref())
+                        else {
+                            return None;
+                        };
+                        let shaped_with_calt =
+                            shape_segment_with_salt(buzz_face, segment, true, salt_variant);
+                        let calt_changed_flags =
+                            if font_has_calt && segment.chars().count() > 1 {
+                                let shaped_no_calt = shape_segment_with_salt(
+                                    buzz_face,
+                                    segment,
+                                    false,
+                                    salt_variant,
+                                );
+                                compute_calt_join_flags(&shaped_with_calt, &shaped_no_calt)
+                            } else {
+                                vec![false; shaped_with_calt.len()]
+                            };
+                        let metrics =
+                            compute_metrics_units_stateless(ttf_face, &shaped_with_calt);
+                        let cluster_texts = extract_cluster_texts(segment, &shaped_with_calt);
+                        let glyphs = shaped_with_calt
+                            .into_iter()
+                            .zip(calt_changed_flags)
+                            .zip(cluster_texts)
+                            .map(|((raw, is_calt_joined), text)| CachedShapedGlyph {
+                                glyph_id: raw.glyph_id,
+                                cluster: raw.cluster,
+                                text,
+                                x_offset_units: raw.x_offset as f32,
+                                y_offset_units: -(raw.y_offset as f32),
+                                x_advance_units: raw.x_advance as f32,
+                                is_calt_joined,
+                            })
+                            .collect();
+                        Some((
+                            segment.to_string(),
+                            salt_variant,
+                            CachedShapedSegment { glyphs, metrics },
+                        ))
+                    },
+                )
+                .flatten()
+                .collect()
+        });
+
+        for (segment, salt_variant, entry_val) in shaped {
+            let slot = Self::salt_slot(salt_variant);
+            let metrics = entry_val.metrics;
+
+            if self.measure_cache.len() >= MAX_SHAPING_CACHE_WORDS
+                && !self.measure_cache.contains_key(&segment)
+            {
+                self.measure_cache.clear();
+            }
+            let m_entry = self
+                .measure_cache
+                .entry(segment.clone())
+                .or_insert([None; 4]);
+            m_entry[slot] = Some(metrics);
+
+            if self.shape_cache.len() >= MAX_SHAPING_CACHE_WORDS
+                && !self.shape_cache.contains_key(&segment)
+            {
+                self.shape_cache.clear();
+            }
+            let s_entry = self
+                .shape_cache
+                .entry(segment)
+                .or_insert_with(|| [None, None, None, None]);
+            s_entry[slot] = Some(entry_val);
+        }
+    }
+}
+
+fn compute_metrics_units_stateless(
+    ttf_face: &TtfFace<'_>,
+    raw_glyphs: &[RawShapedGlyph],
+) -> SegmentMetrics {
+    let mut pen_x = 0.0_f32;
+    let mut min_x = f32::INFINITY;
+    let mut max_x = f32::NEG_INFINITY;
+    let mut max_ascent = 0.0_f32;
+    let mut max_descent = 0.0_f32;
+
+    for raw in raw_glyphs {
+        let x_advance = raw.x_advance as f32;
+        let x_offset = raw.x_offset as f32;
+        let y_offset = -(raw.y_offset as f32);
+
+        if let Some(bbox) = ttf_face.glyph_bounding_box(GlyphId(raw.glyph_id)) {
+            let gx0 = pen_x + x_offset + f32::from(bbox.x_min);
+            let gx1 = pen_x + x_offset + f32::from(bbox.x_max);
+            let ascent = f32::from(bbox.y_max) - y_offset;
+            let descent = (-f32::from(bbox.y_min)) + y_offset;
+            min_x = min_x.min(gx0);
+            max_x = max_x.max(gx1);
+            max_ascent = max_ascent.max(ascent);
+            max_descent = max_descent.max(descent);
+        }
+        pen_x += x_advance;
+    }
+
+    SegmentMetrics {
+        advance_units: pen_x,
+        min_x_units: min_x,
+        max_x_units: max_x,
+        ascent_units: max_ascent,
+        descent_units: max_descent,
     }
 }
 

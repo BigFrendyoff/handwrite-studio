@@ -1,5 +1,6 @@
 use flutter_rust_bridge::frb;
 
+use crate::error::HandwriteError;
 use crate::font::{inspect_font_bytes, FontReport};
 use crate::frb_generated::StreamSink;
 use crate::model::{
@@ -112,7 +113,7 @@ pub fn export_document(
     sink: StreamSink<ExportProgress>,
 ) -> Result<ExportOutput, String> {
     reset_cancel_export();
-    run_export_pipeline(
+    match run_export_pipeline(
         &document,
         &font_bytes,
         &paper,
@@ -122,8 +123,43 @@ pub fn export_document(
         |progress| {
             let _ = sink.add(progress);
         },
-    )
-    .map_err(|err| err.to_string())
+    ) {
+        Ok(output) => Ok(output),
+        Err(HandwriteError::Cancelled) => {
+            let _ = sink.add(ExportProgress {
+                stage: "cancelled".to_string(),
+                current_page: 0,
+                total_pages: 0,
+                fraction: 0.0,
+                message: "Export cancelled".to_string(),
+                output: None,
+            });
+            Ok(ExportOutput {
+                pdf_path: None,
+                sdocx_path: None,
+                sdocx_parts_zip_path: None,
+                hinote_path: None,
+                page_count: 0,
+            })
+        }
+        Err(err) => {
+            let _ = sink.add(ExportProgress {
+                stage: "error".to_string(),
+                current_page: 0,
+                total_pages: 0,
+                fraction: 0.0,
+                message: err.to_string(),
+                output: None,
+            });
+            Ok(ExportOutput {
+                pdf_path: None,
+                sdocx_path: None,
+                sdocx_parts_zip_path: None,
+                hinote_path: None,
+                page_count: 0,
+            })
+        }
+    }
 }
 
 #[cfg(test)]

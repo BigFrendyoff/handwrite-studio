@@ -5,6 +5,7 @@ pub mod font;
 mod frb_generated;
 pub mod layout;
 pub mod model;
+pub mod parallel;
 pub mod pdf;
 pub mod pipeline;
 pub mod preview;

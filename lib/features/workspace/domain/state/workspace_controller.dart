@@ -42,6 +42,7 @@ class WorkspaceController extends _$WorkspaceController {
   Uint8List? _lastUploadedBgBytes;
   Uint8List? _lastUploadedBgToken;
   StreamSubscription<ExportProgress>? _exportSubscription;
+  bool _exportCancelRequested = false;
   bool _disposed = false;
 
   DocumentImporter get _importer => ref.read(documentImporterProvider);
@@ -1008,6 +1009,7 @@ class WorkspaceController extends _$WorkspaceController {
 
     final previousSub = _exportSubscription;
     _exportSubscription = null;
+    _exportCancelRequested = false;
     _emit(
       state.copyWith(
         exportState: const ExportJobState(status: ExportJobStatus.running),
@@ -1031,6 +1033,7 @@ class WorkspaceController extends _$WorkspaceController {
       (progress) {
         if (_disposed) return;
         if (progress.stage == 'done' && progress.output != null) {
+          _exportCancelRequested = false;
           _emit(
             state.copyWith(
               exportState: ExportJobState(
@@ -1040,6 +1043,30 @@ class WorkspaceController extends _$WorkspaceController {
               ),
             ),
           );
+        } else if (progress.stage == 'cancelled') {
+          _exportCancelRequested = false;
+          _emit(
+            state.copyWith(
+              exportState: ExportJobState(
+                status: ExportJobStatus.cancelled,
+                progress: state.exportState.progress,
+                error: const AppError.exportCancelled(),
+              ),
+            ),
+          );
+          if (!completer.isCompleted) completer.complete();
+        } else if (progress.stage == 'error') {
+          _exportCancelRequested = false;
+          _emit(
+            state.copyWith(
+              exportState: ExportJobState(
+                status: ExportJobStatus.failed,
+                progress: state.exportState.progress,
+                error: _toAppError(progress.message),
+              ),
+            ),
+          );
+          if (!completer.isCompleted) completer.complete();
         } else {
           _emit(
             state.copyWith(
@@ -1053,7 +1080,10 @@ class WorkspaceController extends _$WorkspaceController {
       },
       onError: (Object error) {
         if (!_disposed) {
-          final isCancelled = error.toString().toLowerCase().contains('cancel');
+          final isCancelled =
+              _exportCancelRequested ||
+              error.toString().toLowerCase().contains('cancel');
+          _exportCancelRequested = false;
           _emit(
             state.copyWith(
               exportState: ExportJobState(
@@ -1071,6 +1101,25 @@ class WorkspaceController extends _$WorkspaceController {
         if (!completer.isCompleted) completer.complete();
       },
       onDone: () {
+        if (!_disposed && state.exportState.isRunning) {
+          final wasCancelled = _exportCancelRequested;
+          _exportCancelRequested = false;
+          _emit(
+            state.copyWith(
+              exportState: ExportJobState(
+                status: wasCancelled
+                    ? ExportJobStatus.cancelled
+                    : ExportJobStatus.failed,
+                progress: state.exportState.progress,
+                error: wasCancelled
+                    ? const AppError.exportCancelled()
+                    : const AppError.unexpected(
+                        details: 'Export stream closed unexpectedly',
+                      ),
+              ),
+            ),
+          );
+        }
         if (!completer.isCompleted) completer.complete();
       },
       cancelOnError: true,
@@ -1082,6 +1131,7 @@ class WorkspaceController extends _$WorkspaceController {
   /// Requests cooperative cancellation of the currently running export.
   void cancelActiveExport() {
     if (!state.exportState.isRunning) return;
+    _exportCancelRequested = true;
     _gateway.cancelExport();
   }
 

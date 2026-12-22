@@ -2,6 +2,7 @@ use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Mutex, OnceLock};
 
+use rayon::prelude::*;
 use sha2::{Digest, Sha256};
 
 use crate::error::HandwriteError;
@@ -10,13 +11,14 @@ use crate::export::{
 };
 use crate::font::{inspect_font_bytes, FontReport, FontShapingCache};
 use crate::layout::{
-    apply_offsets_to_page, layout_document, layout_document_with_cache,
-    reapply_visual_humanization_page, LaidOutDocument, LaidOutPage,
+    apply_offsets_to_page, layout_document_with_cache, reapply_visual_humanization_page,
+    LaidOutDocument, LaidOutPage,
 };
 use crate::model::{
     DocumentModel, ExportConfig, ExportFormat, ExportOutput, ExportProgress, HumanizeConfig,
     LayoutConfig, PaperConfig, SamsungPenProfile,
 };
+use crate::parallel::compute_pool;
 use crate::pdf::write_vector_pdf;
 use crate::preview::{render_page_rgba_with_bg, PreviewCache};
 use crate::trace::{highlight_strokes, prepare_samsung_strokes, trace_document_pages};
@@ -339,7 +341,19 @@ where
         output: None,
     });
 
-    let laid = layout_document(document, font_bytes, paper, layout, humanize)?;
+    let font_report = inspect_font_bytes(font_bytes)?;
+    let mut shaping_cache = FontShapingCache::new(font_report.has_calt);
+    let laid = layout_document_with_cache(
+        document,
+        font_bytes,
+        &font_report,
+        &mut shaping_cache,
+        paper,
+        layout,
+        humanize,
+        false,
+        || EXPORT_CANCELLED.load(Ordering::Relaxed),
+    )?;
     let total_pages = laid.pages.len() as u32;
     let out_dir = PathBuf::from(&export.output_dir);
     std::fs::create_dir_all(&out_dir)?;
@@ -424,22 +438,33 @@ where
                 | (u32::from(paper.paper_color[1]) << 8)
                 | u32::from(paper.paper_color[2]);
 
-            let mut sdocx_pages = Vec::with_capacity(laid.pages.len());
-            for (page, ink_strokes) in laid.pages.iter().zip(traced_pages.iter()) {
-                let mut combined = highlight_strokes(&page.highlights);
-                let heading_count = combined.len();
-                for s in ink_strokes {
-                    combined.push((s.clone(), laid.ink_color));
-                }
-                let prepared = prepare_samsung_strokes(&combined, heading_count, windows_pen)?;
-                sdocx_pages.push(SdocxPageInput {
-                    width: page.width_pt.round().max(1.0) as u32,
-                    height: page.height_pt.round().max(1.0) as u32,
-                    background_color: bg_argb,
-                    include_background_image: bg_asset.is_some(),
-                    strokes: prepared,
+            let sdocx_pages: Result<Vec<SdocxPageInput>, HandwriteError> =
+                compute_pool().install(|| {
+                    laid.pages
+                        .par_iter()
+                        .zip(traced_pages.par_iter())
+                        .map(|(page, ink_strokes)| {
+                            if EXPORT_CANCELLED.load(Ordering::Relaxed) {
+                                return Err(HandwriteError::Cancelled);
+                            }
+                            let mut combined = highlight_strokes(&page.highlights);
+                            let heading_count = combined.len();
+                            for s in ink_strokes {
+                                combined.push((s.clone(), laid.ink_color));
+                            }
+                            let prepared =
+                                prepare_samsung_strokes(&combined, heading_count, windows_pen)?;
+                            Ok(SdocxPageInput {
+                                width: page.width_pt.round().max(1.0) as u32,
+                                height: page.height_pt.round().max(1.0) as u32,
+                                background_color: bg_argb,
+                                include_background_image: bg_asset.is_some(),
+                                strokes: prepared,
+                            })
+                        })
+                        .collect()
                 });
-            }
+            let sdocx_pages = sdocx_pages?;
 
             let res = export_sdocx_with_parts(
                 &out_dir,

@@ -1,6 +1,10 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::atomic::{AtomicBool, Ordering};
 
+use rayon::prelude::*;
 use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Transform};
+
+use crate::error::{HandwriteError, HandwriteResult};
 
 /// A single variable-width polyline stroke in page points (Y-down).
 #[derive(Debug, Clone, PartialEq)]
@@ -338,8 +342,24 @@ pub fn extract_strokes(
     height: usize,
     pixels_per_point: f32,
 ) -> Vec<Stroke> {
+    let never = AtomicBool::new(false);
+    extract_strokes_cancellable(mask, width, height, pixels_per_point, &never).unwrap_or_default()
+}
+
+/// Parallel, cooperatively cancellable version of `extract_strokes`.
+/// Processes independent horizontal ink bands in parallel and aborts promptly when `cancel_flag` is set.
+pub fn extract_strokes_cancellable(
+    mask: &[bool],
+    width: usize,
+    height: usize,
+    pixels_per_point: f32,
+    cancel_flag: &AtomicBool,
+) -> HandwriteResult<Vec<Stroke>> {
     if width == 0 || height == 0 {
-        return Vec::new();
+        return Ok(Vec::new());
+    }
+    if cancel_flag.load(Ordering::Relaxed) {
+        return Err(HandwriteError::Cancelled);
     }
     let mut row_has_ink = vec![false; height];
     for y in 0..height {
@@ -362,57 +382,69 @@ pub fn extract_strokes(
     }
 
     let radius = (7.0 * pixels_per_point).round().max(4.0) as usize;
-    let mut strokes = Vec::new();
-
-    for (top, bottom) in bands {
-        let band_h = bottom - top;
-        let mut left = width;
-        let mut right = 0;
-        for by in top..bottom {
-            let row = &mask[by * width..(by + 1) * width];
-            for (x, &v) in row.iter().enumerate() {
-                if v {
-                    if x < left {
-                        left = x;
-                    }
-                    if x + 1 > right {
-                        right = x + 1;
+    let band_results: HandwriteResult<Vec<Vec<Stroke>>> = bands
+        .par_iter()
+        .map(|&(top, bottom)| {
+            if cancel_flag.load(Ordering::Relaxed) {
+                return Err(HandwriteError::Cancelled);
+            }
+            let band_h = bottom - top;
+            let mut left = width;
+            let mut right = 0;
+            for by in top..bottom {
+                let row = &mask[by * width..(by + 1) * width];
+                for (x, &v) in row.iter().enumerate() {
+                    if v {
+                        if x < left {
+                            left = x;
+                        }
+                        if x + 1 > right {
+                            right = x + 1;
+                        }
                     }
                 }
             }
-        }
-        if left >= right {
-            continue;
-        }
-        let crop_w = right - left;
-        let mut crop = vec![false; crop_w * band_h];
-        for cy in 0..band_h {
-            let src = &mask[(top + cy) * width + left..(top + cy) * width + right];
-            crop[cy * crop_w..(cy + 1) * crop_w].copy_from_slice(src);
-        }
-
-        let skel = thin(&crop, crop_w, band_h);
-        let widths = ink_widths(&crop, &skel, crop_w, band_h, radius);
-        for path in trace_skeleton(&skel, crop_w, band_h) {
-            let mut pts = Vec::with_capacity(path.len().max(2));
-            let mut ws = Vec::with_capacity(path.len().max(2));
-            for (py, px) in path {
-                pts.push((
-                    (left as f32 + px as f32 + 0.5) / pixels_per_point,
-                    (top as f32 + py as f32 + 0.5) / pixels_per_point,
-                ));
-                ws.push(widths[py * crop_w + px] / pixels_per_point);
+            if left >= right {
+                return Ok(Vec::new());
             }
-            if pts.len() == 1 {
-                let (x, y) = pts[0];
-                pts.push((x + 1.0 / 32.0, y));
-                ws.push(ws[0]);
+            let crop_w = right - left;
+            let mut crop = vec![false; crop_w * band_h];
+            for cy in 0..band_h {
+                let src = &mask[(top + cy) * width + left..(top + cy) * width + right];
+                crop[cy * crop_w..(cy + 1) * crop_w].copy_from_slice(src);
             }
-            strokes.push(Stroke::new(pts, ws));
-        }
-    }
 
-    strokes
+            if cancel_flag.load(Ordering::Relaxed) {
+                return Err(HandwriteError::Cancelled);
+            }
+            let skel = thin(&crop, crop_w, band_h);
+            if cancel_flag.load(Ordering::Relaxed) {
+                return Err(HandwriteError::Cancelled);
+            }
+            let widths = ink_widths(&crop, &skel, crop_w, band_h, radius);
+            let mut band_strokes = Vec::new();
+            for path in trace_skeleton(&skel, crop_w, band_h) {
+                let mut pts = Vec::with_capacity(path.len().max(2));
+                let mut ws = Vec::with_capacity(path.len().max(2));
+                for (py, px) in path {
+                    pts.push((
+                        (left as f32 + px as f32 + 0.5) / pixels_per_point,
+                        (top as f32 + py as f32 + 0.5) / pixels_per_point,
+                    ));
+                    ws.push(widths[py * crop_w + px] / pixels_per_point);
+                }
+                if pts.len() == 1 {
+                    let (x, y) = pts[0];
+                    pts.push((x + 1.0 / 32.0, y));
+                    ws.push(ws[0]);
+                }
+                band_strokes.push(Stroke::new(pts, ws));
+            }
+            Ok(band_strokes)
+        })
+        .collect();
+
+    Ok(band_results?.into_iter().flatten().collect())
 }
 
 /// Continue through a skeleton junction along the best aligned branch (`dot <= -0.35`).

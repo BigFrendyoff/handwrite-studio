@@ -1,5 +1,10 @@
+use std::collections::HashMap;
 use std::f32::consts::PI;
+use std::sync::atomic::{AtomicBool, Ordering};
 
+use rayon::prelude::*;
+
+use crate::error::{HandwriteError, HandwriteResult};
 use crate::trace::skeleton::{dist, quantize_32, InkRenderer, Stroke};
 
 struct TileInfo {
@@ -9,6 +14,44 @@ struct TileInfo {
     tile_h: usize,
     origin: (f32, f32),
     shape: Vec<u8>,
+}
+
+struct DisjointSet {
+    parent: Vec<usize>,
+    rank: Vec<u8>,
+}
+
+impl DisjointSet {
+    fn new(n: usize) -> Self {
+        Self {
+            parent: (0..n).collect(),
+            rank: vec![0; n],
+        }
+    }
+
+    fn find(&mut self, mut x: usize) -> usize {
+        while self.parent[x] != x {
+            self.parent[x] = self.parent[self.parent[x]];
+            x = self.parent[x];
+        }
+        x
+    }
+
+    fn union(&mut self, a: usize, b: usize) {
+        let ra = self.find(a);
+        let rb = self.find(b);
+        if ra == rb {
+            return;
+        }
+        if self.rank[ra] < self.rank[rb] {
+            self.parent[ra] = rb;
+        } else if self.rank[ra] > self.rank[rb] {
+            self.parent[rb] = ra;
+        } else {
+            self.parent[rb] = ra;
+            self.rank[ra] += 1;
+        }
+    }
 }
 
 fn compute_stroke_tile(
@@ -47,6 +90,10 @@ fn compute_stroke_tile(
 
 /// Fit positions and widths against antialiased ink using tile-based occupancy and
 /// subpixel coordinate descent. Direct port of `tune_strokes` from `smooth_strokes.py`.
+///
+/// Parallelizes both initial tile rasterization and per-component coordinate descent across
+/// spatially disjoint connected components of overlapping stroke tiles, producing bit-for-bit
+/// identical results to sequential execution while eliminating the full-page occupancy buffer.
 pub fn tune_strokes(
     strokes: &[Stroke],
     strength: &[f32],
@@ -54,65 +101,205 @@ pub fn tune_strokes(
     height: usize,
     scale: f32,
 ) -> Vec<Stroke> {
+    let never = AtomicBool::new(false);
+    tune_strokes_cancellable(strokes, strength, width, height, scale, &never).unwrap_or_default()
+}
+
+/// Cooperatively cancellable parallel version of `tune_strokes`.
+pub fn tune_strokes_cancellable(
+    strokes: &[Stroke],
+    strength: &[f32],
+    width: usize,
+    height: usize,
+    scale: f32,
+    cancel_flag: &AtomicBool,
+) -> HandwriteResult<Vec<Stroke>> {
     if strokes.is_empty() || width == 0 || height == 0 {
-        return Vec::new();
+        return Ok(Vec::new());
+    }
+    if cancel_flag.load(Ordering::Relaxed) {
+        return Err(HandwriteError::Cancelled);
     }
 
-    let mut occupancy = vec![0_u32; width * height];
-    let mut tiles = Vec::with_capacity(strokes.len());
+    // 1. Rasterize each stroke's initial tile in parallel.
+    let tiles_res: HandwriteResult<Vec<TileInfo>> = strokes
+        .par_iter()
+        .map(|stroke| {
+            if cancel_flag.load(Ordering::Relaxed) {
+                return Err(HandwriteError::Cancelled);
+            }
+            let (left, top, tile_w, tile_h, origin) =
+                compute_stroke_tile(stroke, width, height, scale);
+            let mut renderer = InkRenderer::new(tile_w as u32, tile_h as u32, scale)
+                .expect("tile renderer allocation");
+            let shape = renderer.draw(std::slice::from_ref(stroke), origin);
+            Ok(TileInfo {
+                left,
+                top,
+                tile_w,
+                tile_h,
+                origin,
+                shape,
+            })
+        })
+        .collect();
+    let tiles = tiles_res?;
 
-    for stroke in strokes {
-        let (left, top, tile_w, tile_h, origin) = compute_stroke_tile(stroke, width, height, scale);
-        let mut renderer = InkRenderer::new(tile_w as u32, tile_h as u32, scale)
-            .expect("tile renderer allocation");
-        let shape = renderer.draw(std::slice::from_ref(stroke), origin);
-        for ty in 0..tile_h {
-            let gy = top + ty;
+    if cancel_flag.load(Ordering::Relaxed) {
+        return Err(HandwriteError::Cancelled);
+    }
+
+    // 2. Partition strokes into connected components of overlapping tile bounding boxes.
+    //    Disjoint components never touch the same occupancy pixels, so optimizing them in
+    //    parallel (while preserving original stroke order inside each component) is exact.
+    let n_strokes = strokes.len();
+    let mut order: Vec<usize> = (0..n_strokes).collect();
+    order.sort_unstable_by_key(|&i| (tiles[i].top, tiles[i].left));
+
+    let mut dsu = DisjointSet::new(n_strokes);
+    for pos in 0..order.len() {
+        let i = order[pos];
+        let ti = &tiles[i];
+        let i_right = (ti.left + ti.tile_w).min(width);
+        let i_bottom = (ti.top + ti.tile_h).min(height);
+        for &j in &order[pos + 1..] {
+            let tj = &tiles[j];
+            if tj.top >= i_bottom {
+                break;
+            }
+            let j_right = (tj.left + tj.tile_w).min(width);
+            if ti.left < j_right && tj.left < i_right {
+                dsu.union(i, j);
+            }
+        }
+    }
+
+    let mut comp_map: HashMap<usize, Vec<usize>> = HashMap::new();
+    for i in 0..n_strokes {
+        let root = dsu.find(i);
+        comp_map.entry(root).or_default().push(i);
+    }
+    let components: Vec<Vec<usize>> = comp_map.into_values().collect();
+
+    // 3. Tune each spatially disjoint component in parallel with a compact local occupancy grid.
+    let comp_results: HandwriteResult<Vec<Vec<(usize, Stroke)>>> = components
+        .into_par_iter()
+        .map(|indices| {
+            tune_component(
+                &indices,
+                strokes,
+                &tiles,
+                strength,
+                width,
+                height,
+                scale,
+                cancel_flag,
+            )
+        })
+        .collect();
+    let comp_results = comp_results?;
+
+    let mut out = vec![Stroke::new(Vec::new(), Vec::new()); n_strokes];
+    for group in comp_results {
+        for (idx, stroke) in group {
+            out[idx] = stroke;
+        }
+    }
+    Ok(out)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn tune_component(
+    indices: &[usize],
+    strokes: &[Stroke],
+    tiles: &[TileInfo],
+    strength: &[f32],
+    width: usize,
+    height: usize,
+    scale: f32,
+    cancel_flag: &AtomicBool,
+) -> HandwriteResult<Vec<(usize, Stroke)>> {
+    if cancel_flag.load(Ordering::Relaxed) {
+        return Err(HandwriteError::Cancelled);
+    }
+    let mut comp_left = width;
+    let mut comp_top = height;
+    let mut comp_right = 0_usize;
+    let mut comp_bottom = 0_usize;
+    for &idx in indices {
+        let t = &tiles[idx];
+        comp_left = comp_left.min(t.left);
+        comp_top = comp_top.min(t.top);
+        comp_right = comp_right.max((t.left + t.tile_w).min(width));
+        comp_bottom = comp_bottom.max((t.top + t.tile_h).min(height));
+    }
+
+    let comp_w = comp_right.saturating_sub(comp_left);
+    let comp_h = comp_bottom.saturating_sub(comp_top);
+    if comp_w == 0 || comp_h == 0 {
+        return Ok(indices
+            .iter()
+            .map(|&idx| (idx, strokes[idx].clone()))
+            .collect());
+    }
+
+    let mut occupancy = vec![0_u32; comp_w * comp_h];
+    for &idx in indices {
+        let tile = &tiles[idx];
+        let local_left = tile.left - comp_left;
+        let local_top = tile.top - comp_top;
+        let row_len = (tile.left + tile.tile_w).min(width) - tile.left;
+        for ty in 0..tile.tile_h {
+            let gy = tile.top + ty;
             if gy >= height {
                 break;
             }
-            let occ_row = &mut occupancy[gy * width + left..(gy * width + left + tile_w).min((gy + 1) * width)];
-            let shp_row = &shape[ty * tile_w..ty * tile_w + occ_row.len()];
+            let occ_start = (local_top + ty) * comp_w + local_left;
+            let occ_row = &mut occupancy[occ_start..occ_start + row_len];
+            let shp_row = &tile.shape[ty * tile.tile_w..ty * tile.tile_w + row_len];
             for (o, &s) in occ_row.iter_mut().zip(shp_row) {
                 *o = o.saturating_add(u32::from(s));
             }
         }
-        tiles.push(TileInfo {
-            left,
-            top,
-            tile_w,
-            tile_h,
-            origin,
-            shape,
-        });
     }
 
-    let mut out = Vec::with_capacity(strokes.len());
+    let mut out = Vec::with_capacity(indices.len());
 
-    for (stroke, tile) in strokes.iter().zip(tiles.into_iter()) {
+    for &idx in indices {
+        if cancel_flag.load(Ordering::Relaxed) {
+            return Err(HandwriteError::Cancelled);
+        }
+        let stroke = &strokes[idx];
+        let tile = &tiles[idx];
         let n = stroke.points.len();
         if n < 2 {
-            out.push(stroke.clone());
+            out.push((idx, stroke.clone()));
             continue;
         }
 
-        // Remove this stroke from occupancy and precompute per-tile target/available/remainder.
+        // Remove this stroke from local occupancy and precompute per-tile target/available/remainder.
         let tile_pixels = tile.tile_w * tile.tile_h;
         let mut available = vec![0.0_f32; tile_pixels];
         let mut remainder = vec![0.0_f32; tile_pixels];
+        let local_left = tile.left - comp_left;
+        let local_top = tile.top - comp_top;
+        let row_len = (tile.left + tile.tile_w).min(width) - tile.left;
 
         for ty in 0..tile.tile_h {
             let gy = tile.top + ty;
             if gy >= height {
                 break;
             }
-            let row_len = (tile.left + tile.tile_w).min(width) - tile.left;
+            let occ_row_base = (local_top + ty) * comp_w + local_left;
+            let g_row_base = gy * width + tile.left;
+            let t_row_base = ty * tile.tile_w;
             for tx in 0..row_len {
-                let g_idx = gy * width + tile.left + tx;
-                let t_idx = ty * tile.tile_w + tx;
-                occupancy[g_idx] = occupancy[g_idx].saturating_sub(u32::from(tile.shape[t_idx]));
+                let occ_idx = occ_row_base + tx;
+                let g_idx = g_row_base + tx;
+                let t_idx = t_row_base + tx;
+                occupancy[occ_idx] = occupancy[occ_idx].saturating_sub(u32::from(tile.shape[t_idx]));
                 let target = (strength[g_idx] / 235.0).clamp(0.0, 1.0);
-                let other = (occupancy[g_idx].min(255) as f32) / 255.0;
+                let other = (occupancy[occ_idx].min(255) as f32) / 255.0;
                 available[t_idx] = (1.0 - other) / 255.0;
                 remainder[t_idx] = target - other;
             }
@@ -133,7 +320,7 @@ pub fn tune_strokes(
             .expect("tile renderer allocation");
         let mut best_points = stroke.points.clone();
         let mut best_widths = stroke.widths.clone();
-        let mut best_shape = tile.shape;
+        let mut best_shape = tile.shape.clone();
         let mut best_error = error_of(&best_shape);
 
         let minimum: Vec<f32> = stroke
@@ -224,7 +411,12 @@ pub fn tune_strokes(
                 for offset in [-0.125_f32, 0.125] {
                     let cand: Vec<(f32, f32)> = anchor
                         .iter()
-                        .map(|&(x, y)| (quantize_32(x + axis.0 * offset), quantize_32(y + axis.1 * offset)))
+                        .map(|&(x, y)| {
+                            (
+                                quantize_32(x + axis.0 * offset),
+                                quantize_32(y + axis.1 * offset),
+                            )
+                        })
                         .collect();
                     if validate_move(&cand) {
                         try_fit!(cand, best_widths.clone());
@@ -304,22 +496,23 @@ pub fn tune_strokes(
             }
         }
 
-        // Write tuned stroke back into global occupancy.
+        // Write tuned stroke back into local occupancy for subsequent overlapping strokes.
         for ty in 0..tile.tile_h {
             let gy = tile.top + ty;
             if gy >= height {
                 break;
             }
-            let row_len = (tile.left + tile.tile_w).min(width) - tile.left;
+            let occ_row_base = (local_top + ty) * comp_w + local_left;
+            let t_row_base = ty * tile.tile_w;
             for tx in 0..row_len {
-                let g_idx = gy * width + tile.left + tx;
-                let t_idx = ty * tile.tile_w + tx;
-                occupancy[g_idx] = occupancy[g_idx].saturating_add(u32::from(best_shape[t_idx]));
+                let occ_idx = occ_row_base + tx;
+                let t_idx = t_row_base + tx;
+                occupancy[occ_idx] = occupancy[occ_idx].saturating_add(u32::from(best_shape[t_idx]));
             }
         }
 
-        out.push(Stroke::new(best_points, best_widths));
+        out.push((idx, Stroke::new(best_points, best_widths)));
     }
 
-    out
+    Ok(out)
 }

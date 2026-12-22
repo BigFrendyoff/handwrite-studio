@@ -4,22 +4,24 @@ pub mod smooth;
 pub mod tune;
 pub mod windows_pen;
 
-use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicUsize, Ordering};
+use std::sync::Mutex;
 
 use rayon::prelude::*;
 
 use crate::error::{HandwriteError, HandwriteResult};
 use crate::layout::{HighlightLine, LaidOutDocument, LaidOutPage};
 use crate::model::TraceMode;
+use crate::parallel::{compute_pool, high_accuracy_page_concurrency};
 use crate::preview::render_page_ink_alpha;
 
 pub use fast_cache::FastGlyphStrokeCache;
 pub use skeleton::{
-    extract_strokes, ink_widths, join_at_junctions, quantize_32, remove_immediate_returns,
-    simplify, thin, trace_skeleton, InkRenderer, Stroke,
+    extract_strokes, extract_strokes_cancellable, ink_widths, join_at_junctions, quantize_32,
+    remove_immediate_returns, simplify, thin, trace_skeleton, InkRenderer, Stroke,
 };
-pub use smooth::{fit_strokes, remove_short_branches};
-pub use tune::tune_strokes;
+pub use smooth::{fit_strokes, fit_strokes_cancellable, remove_short_branches};
+pub use tune::{tune_strokes, tune_strokes_cancellable};
 pub use windows_pen::{
     fit_windows_pen, pen_for_width, prepare_samsung_strokes, CalibratedRun, ColoredSamsungStroke,
     SAMSUNG_LAYER_STROKE_LIMIT,
@@ -121,7 +123,7 @@ pub fn trace_page_high_accuracy(
         return Err(HandwriteError::Cancelled);
     }
 
-    let raw = extract_strokes(&mask, crop_w, crop_h, pixels_per_unit);
+    let raw = extract_strokes_cancellable(&mask, crop_w, crop_h, pixels_per_unit, cancel_flag)?;
     drop(mask);
     if raw.is_empty() {
         return Ok(Vec::new());
@@ -131,7 +133,7 @@ pub fn trace_page_high_accuracy(
     }
 
     let joined = remove_short_branches(join_at_junctions(&raw));
-    let fitted = fit_strokes(&joined, &strength, crop_w, crop_h, pixels_per_unit);
+    let fitted = fit_strokes_cancellable(&joined, &strength, crop_w, crop_h, pixels_per_unit, cancel_flag)?;
     let mut curves = Vec::new();
     for stroke in fitted {
         let simp = simplify(&stroke, 0.045);
@@ -142,7 +144,7 @@ pub fn trace_page_high_accuracy(
         return Err(HandwriteError::Cancelled);
     }
 
-    let tuned = tune_strokes(&curves, &strength, crop_w, crop_h, pixels_per_unit);
+    let tuned = tune_strokes_cancellable(&curves, &strength, crop_w, crop_h, pixels_per_unit, cancel_flag)?;
 
     let offset_x_pt = crop_left as f32 / raster_scale;
     let offset_y_pt = crop_top as f32 / raster_scale;
@@ -166,8 +168,9 @@ pub fn trace_page_high_accuracy(
     Ok(final_strokes)
 }
 
-/// Trace every page of a laid-out document in parallel via `rayon`, supporting both `Fast` and
-/// `HighAccuracy` modes, cancellation via `AtomicBool`, and per-page progress callbacks.
+/// Trace every page of a laid-out document in parallel via the dynamic `compute_pool()`,
+/// supporting both `Fast` and `HighAccuracy` modes, cancellation via `AtomicBool`,
+/// and per-page progress callbacks.
 pub fn trace_document_pages<F>(
     doc: &LaidOutDocument,
     font_bytes: &[u8],
@@ -178,48 +181,82 @@ pub fn trace_document_pages<F>(
 where
     F: Fn(u32, u32) + Sync,
 {
+    if doc.pages.is_empty() {
+        return Ok(Vec::new());
+    }
+
     let total = doc.pages.len() as u32;
     let completed = AtomicU32::new(0);
-    let fast_cache = FastGlyphStrokeCache::new();
 
-    let results: Vec<HandwriteResult<Vec<Stroke>>> = match mode {
-        TraceMode::Fast => doc
-            .pages
-            .par_iter()
-            .map(|page| {
-                if cancel_flag.load(Ordering::Relaxed) {
-                    return Err(HandwriteError::Cancelled);
-                }
-                let strokes = fast_cache.trace_page(page, font_bytes)?;
-                let done = completed.fetch_add(1, Ordering::Relaxed) + 1;
-                on_page_done(done, total);
-                Ok(strokes)
-            })
-            .collect(),
-        TraceMode::HighAccuracy => {
-            // Bound simultaneous 576 dpi page rasters to keep peak RAM safe on mobile and desktop.
-            let batch_size = if cfg!(target_os = "android") { 2 } else { 4 };
-            let mut all = Vec::with_capacity(doc.pages.len());
-            for chunk in doc.pages.chunks(batch_size) {
-                let batch: Vec<HandwriteResult<Vec<Stroke>>> = chunk
-                    .par_iter()
-                    .map(|page| {
-                        if cancel_flag.load(Ordering::Relaxed) {
-                            return Err(HandwriteError::Cancelled);
-                        }
-                        let strokes = trace_page_high_accuracy(page, font_bytes, cancel_flag)?;
-                        let done = completed.fetch_add(1, Ordering::Relaxed) + 1;
-                        on_page_done(done, total);
-                        Ok(strokes)
-                    })
-                    .collect();
-                all.extend(batch);
+    compute_pool().install(|| match mode {
+        TraceMode::Fast => {
+            if cancel_flag.load(Ordering::Relaxed) {
+                return Err(HandwriteError::Cancelled);
             }
-            all
-        }
-    };
+            let fast_cache = FastGlyphStrokeCache::new();
+            fast_cache.prewarm_document(doc, font_bytes, cancel_flag)?;
 
-    results.into_iter().collect()
+            let results: Vec<HandwriteResult<Vec<Stroke>>> = doc
+                .pages
+                .par_iter()
+                .map(|page| {
+                    if cancel_flag.load(Ordering::Relaxed) {
+                        return Err(HandwriteError::Cancelled);
+                    }
+                    let strokes = fast_cache.trace_page(page, font_bytes)?;
+                    let done = completed.fetch_add(1, Ordering::Relaxed) + 1;
+                    on_page_done(done, total);
+                    Ok(strokes)
+                })
+                .collect();
+            results.into_iter().collect()
+        }
+        TraceMode::HighAccuracy => {
+            // Dynamically bound simultaneous full-page rasters by cores + RAM budget,
+            // without lockstep chunk barriers. Idle threads in `compute_pool()` automatically
+            // assist inner per-page `fit_strokes` and `tune_strokes` stages.
+            let first_page = &doc.pages[0];
+            let max_concurrent =
+                high_accuracy_page_concurrency(first_page.width_pt, first_page.height_pt)
+                    .min(doc.pages.len())
+                    .max(1);
+            let next_idx = AtomicUsize::new(0);
+            let slots: Vec<Mutex<Option<HandwriteResult<Vec<Stroke>>>>> = (0..doc.pages.len())
+                .map(|_| Mutex::new(None))
+                .collect();
+
+            (0..max_concurrent).into_par_iter().for_each(|_| loop {
+                let idx = next_idx.fetch_add(1, Ordering::Relaxed);
+                if idx >= doc.pages.len() {
+                    break;
+                }
+                let result = if cancel_flag.load(Ordering::Relaxed) {
+                    Err(HandwriteError::Cancelled)
+                } else {
+                    match trace_page_high_accuracy(&doc.pages[idx], font_bytes, cancel_flag) {
+                        Ok(strokes) => {
+                            let done = completed.fetch_add(1, Ordering::Relaxed) + 1;
+                            on_page_done(done, total);
+                            Ok(strokes)
+                        }
+                        Err(err) => Err(err),
+                    }
+                };
+                if let Ok(mut slot) = slots[idx].lock() {
+                    *slot = Some(result);
+                }
+            });
+
+            slots
+                .into_iter()
+                .map(|slot| {
+                    slot.into_inner()
+                        .map_err(|_| HandwriteError::Trace("Trace slot lock poisoned".to_string()))?
+                        .unwrap_or(Err(HandwriteError::Cancelled))
+                })
+                .collect()
+        }
+    })
 }
 
 #[cfg(test)]

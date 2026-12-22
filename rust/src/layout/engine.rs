@@ -1,3 +1,6 @@
+use std::collections::HashSet;
+
+use rayon::prelude::*;
 use rustybuzz::Face as BuzzFace;
 use serde::{Deserialize, Serialize};
 use ttf_parser::Face as TtfFace;
@@ -13,6 +16,7 @@ use crate::layout::humanize::{
 };
 use crate::layout::hyphenator::{extract_hyphenatable_stem, russian_break_positions};
 use crate::model::{DocumentModel, HumanizeConfig, LayoutConfig, PaperConfig};
+use crate::parallel::compute_pool;
 
 /// Pastel heading highlight colors matching `layout-handwritten-pdf.cjs`:
 /// `#fcd6d6`, `#e6cffc`, `#d5f8f4`, `#faf6ad`.
@@ -210,8 +214,9 @@ where
 
     let mut rng = LcgRng::new(humanize.seed);
 
-    // Prepare wrapped groups for every block.
-    let mut groups = Vec::with_capacity(document.blocks.len());
+    // Normalize blocks once and pre-warm the word shaping cache in parallel across all cores.
+    let mut normalized_blocks = Vec::with_capacity(document.blocks.len());
+    let mut unique_words: HashSet<String> = HashSet::new();
     for (block_index, block) in document.blocks.iter().enumerate() {
         if is_cancelled() {
             return Err(HandwriteError::Cancelled);
@@ -224,6 +229,30 @@ where
         let normalized = substituted.split_whitespace().collect::<Vec<_>>().join(" ");
         if normalized.is_empty() {
             continue;
+        }
+        for word in normalized.split(' ') {
+            if !word.is_empty() {
+                unique_words.insert(word.to_string());
+            }
+        }
+        normalized_blocks.push((block_index, block, normalized));
+    }
+
+    if !unique_words.is_empty() {
+        let word_list: Vec<String> = unique_words.into_iter().collect();
+        shaping_cache.prewarm_words_parallel(
+            font_bytes,
+            &word_list,
+            use_salt,
+            font_report.has_salt,
+        );
+    }
+
+    // Prepare wrapped groups for every block.
+    let mut groups = Vec::with_capacity(normalized_blocks.len());
+    for (block_index, block, normalized) in normalized_blocks {
+        if is_cancelled() {
+            return Err(HandwriteError::Cancelled);
         }
         let size = layout_cfg.size_for_level(block.level);
         let list_item = (layout_cfg.notebook_highlights || layout_cfg.huawei_spacing)
@@ -606,8 +635,16 @@ pub fn apply_offsets_to_page(
 /// Fast visual-only pass: updates all glyph transforms, pressure scales, and opacities in place
 /// without re-wrapping or re-shaping text. Ideal for sub-20 ms slider previews.
 pub fn reapply_visual_humanization(doc: &mut LaidOutDocument, humanize: &HumanizeConfig) {
-    for page in &mut doc.pages {
-        reapply_visual_humanization_page(page, humanize);
+    if doc.pages.len() <= 1 {
+        for page in &mut doc.pages {
+            reapply_visual_humanization_page(page, humanize);
+        }
+    } else {
+        compute_pool().install(|| {
+            doc.pages
+                .par_iter_mut()
+                .for_each(|page| reapply_visual_humanization_page(page, humanize));
+        });
     }
 }
 
